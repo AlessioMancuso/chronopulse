@@ -1,15 +1,407 @@
-<!-- ... existing code ... -->
-  <footer class="mt-12 pb-4 text-center text-xs text-slate-500">
-    ChronoPulse &bull; Sincronizzato in tempo reale nel cloud (Firebase Firestore)
-  </footer>
-<!-- ... existing code ... -->
-  <!-- FIREBASE & APPLICATION LOGIC -->
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChronoPulse — Gestione Eventi &amp; Ticket Vault</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #07090f;
+      --surface: rgba(15, 23, 42, 0.72);
+      --border: rgba(148, 163, 184, 0.14);
+    }
+    body {
+      background-color: var(--bg-deep);
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(99, 102, 241, 0.18), transparent 36%),
+        radial-gradient(circle at 88% 18%, rgba(6, 182, 212, 0.16), transparent 38%),
+        radial-gradient(circle at 50% 90%, rgba(168, 85, 247, 0.12), transparent 40%);
+      min-height: 100vh;
+    }
+    h1, h2, h3, .font-display {
+      font-family: 'Space Grotesk', 'Inter', sans-serif;
+    }
+    .glass {
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.78), rgba(10, 14, 26, 0.9));
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .glass-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(99, 102, 241, 0.45);
+      box-shadow: 0 12px 30px -10px rgba(79, 70, 229, 0.25);
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #4f46e5, #06b6d4);
+      color: #ffffff;
+      box-shadow: 0 6px 20px -6px rgba(6, 182, 212, 0.55);
+    }
+    .cat-chip.active {
+      background: rgba(99, 102, 241, 0.25);
+      border-color: #6366f1;
+      color: #e0e7ff;
+    }
+    .cal-day.selected {
+      border-color: #06b6d4 !important;
+      background: rgba(6, 182, 212, 0.16) !important;
+      box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.5);
+    }
+    .cal-day.today {
+      border-color: #818cf8;
+    }
+    .ticket-perf {
+      position: relative;
+      border-top: 2px dashed rgba(148, 163, 184, 0.3);
+    }
+    .ticket-perf::before,
+    .ticket-perf::after {
+      content: '';
+      position: absolute;
+      top: -11px;
+      width: 20px;
+      height: 20px;
+      border-radius: 9999px;
+      background: #07090f;
+    }
+    .ticket-perf::before { left: -26px; }
+    .ticket-perf::after { right: -26px; }
+    .barcode {
+      height: 44px;
+      background: repeating-linear-gradient(
+        90deg,
+        #f8fafc 0px, #f8fafc 2px,
+        transparent 2px, transparent 5px,
+        #f8fafc 5px, #f8fafc 6px,
+        transparent 6px, transparent 9px,
+        #f8fafc 9px, #f8fafc 12px,
+        transparent 12px, transparent 14px
+      );
+      opacity: 0.9;
+      border-radius: 4px;
+    }
+    .hidden-view { display: none !important; }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #07090f; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-500/40 selection:text-white">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- HEADER -->
+    <header class="glass rounded-2xl p-4 sm:p-5 mb-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 via-cyan-500 to-purple-500 flex items-center justify-center shadow-lg shadow-indigo-500/30 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+            ChronoPulse
+            <span id="cloudStatusBadge" class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              Connessione...
+            </span>
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-400">Promemoria futuristici, calendario &amp; Ticket Vault</p>
+        </div>
+      </div>
+
+      <!-- NAV TABS -->
+      <nav class="flex flex-wrap items-center gap-1.5 bg-slate-900/70 p-1.5 rounded-xl border border-slate-800">
+        <button data-tab="overview" class="tab-btn active px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 transition">Panoramica</button>
+        <button data-tab="calendar" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 transition">Calendario</button>
+        <button data-tab="timeline" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 transition">Timeline</button>
+        <button data-tab="vault" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 transition">Ticket Vault</button>
+      </nav>
+
+      <!-- ACTION BUTTONS -->
+      <div class="flex items-center gap-2">
+        <button onclick="exportEventsJSON()" class="px-3.5 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-200 transition" title="Esporta backup JSON">
+          Backup JSON
+        </button>
+        <button onclick="openEventModal()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-white text-xs sm:text-sm font-bold shadow-lg shadow-indigo-500/25 transition">
+          + Nuovo Evento
+        </button>
+      </div>
+    </header>
+
+    <!-- STATS BAR -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+      <div class="glass-card rounded-2xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Totale Eventi</p>
+        <p id="statTotal" class="text-2xl sm:text-3xl font-bold text-white mt-1">0</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Prossimo Evento</p>
+        <p id="statNext" class="text-2xl sm:text-3xl font-bold text-cyan-400 mt-1">--</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Biglietti Salvati</p>
+        <p id="statTickets" class="text-2xl sm:text-3xl font-bold text-purple-400 mt-1">0</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Questo Mese</p>
+        <p id="statMonth" class="text-2xl sm:text-3xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- VIEW 1: PANORAMICA -->
+    <main id="view-overview" class="space-y-6">
+      <!-- HERO COUNTDOWN -->
+      <div id="heroCountdown" class="glass rounded-3xl p-5 sm:p-7 border border-indigo-500/30 relative overflow-hidden">
+        <div class="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-indigo-500/15 blur-2xl pointer-events-none"></div>
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-5 relative z-10">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-300 bg-cyan-500/15 border border-cyan-500/30 px-2.5 py-1 rounded-full mb-2">
+              Prossimo appuntamento
+            </span>
+            <h2 id="heroTitle" class="text-2xl sm:text-3xl font-bold text-white">Caricamento eventi...</h2>
+            <p id="heroMeta" class="text-sm text-slate-300 mt-1">Sincronizzazione con Firebase Firestore in corso</p>
+          </div>
+          <div class="flex items-center gap-2 sm:gap-3">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-2xl px-3.5 py-2.5 text-center min-w-[64px]">
+              <div id="cdDays" class="text-xl sm:text-2xl font-bold text-white">00</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Giorni</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-2xl px-3.5 py-2.5 text-center min-w-[64px]">
+              <div id="cdHours" class="text-xl sm:text-2xl font-bold text-cyan-400">00</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Ore</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-2xl px-3.5 py-2.5 text-center min-w-[64px]">
+              <div id="cdMins" class="text-xl sm:text-2xl font-bold text-indigo-400">00</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Min</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-2xl px-3.5 py-2.5 text-center min-w-[64px]">
+              <div id="cdSecs" class="text-xl sm:text-2xl font-bold text-purple-400">00</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Sec</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FILTERS -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div id="categoryFilters" class="flex flex-wrap gap-2"></div>
+        <div class="flex items-center gap-2">
+          <button id="onlyTicketsBtn" onclick="toggleOnlyTickets()" class="px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-700 bg-slate-900/70 text-slate-300 hover:border-purple-400 transition">
+            Solo con biglietto
+          </button>
+          <input id="searchInput" type="text" placeholder="Cerca evento..." class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm bg-slate-900/80 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 w-44 sm:w-56" />
+        </div>
+      </div>
+
+      <!-- EVENTS GRID -->
+      <div id="eventsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </main>
+
+    <!-- VIEW 2: CALENDARIO -->
+    <section id="view-calendar" class="hidden-view grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="lg:col-span-2 glass rounded-2xl p-4 sm:p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 id="calendarMonthLabel" class="text-lg sm:text-xl font-bold text-white capitalize">Dicembre 2026</h2>
+          <div class="flex items-center gap-2">
+            <button onclick="changeCalendarMonth(-1)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm">&larr;</button>
+            <button onclick="goToCalendarToday()" class="px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-200 text-xs font-semibold">Oggi</button>
+            <button onclick="changeCalendarMonth(1)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm">&rarr;</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-slate-400 uppercase mb-2">
+          <div>Lun</div><div>Mar</div><div>Mer</div><div>Gio</div><div>Ven</div><div>Sab</div><div>Dom</div>
+        </div>
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1.5"></div>
+      </div>
+
+      <aside class="glass rounded-2xl p-4 sm:p-6 flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Giorno selezionato</p>
+            <h3 id="selectedDayLabel" class="text-lg font-bold text-cyan-300">--</h3>
+          </div>
+          <button onclick="openModalForSelectedDate()" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-500 text-white text-xs font-bold">
+            + Aggiungi
+          </button>
+        </div>
+        <div id="calendarDayEvents" class="space-y-3 flex-1 overflow-y-auto max-h-[420px]"></div>
+      </aside>
+    </section>
+
+    <!-- VIEW 3: TIMELINE -->
+    <section id="view-timeline" class="hidden-view space-y-6"></section>
+
+    <!-- VIEW 4: TICKET VAULT -->
+    <section id="view-vault" class="hidden-view space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xl font-bold text-white">Ticket Vault</h2>
+          <p class="text-sm text-slate-400">Tutti i tuoi biglietti per concerti, spettacoli e partite in un unico posto</p>
+        </div>
+      </div>
+      <div id="vaultGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <footer class="mt-12 pb-6 text-center text-xs text-slate-500">
+      ChronoPulse &bull; Sincronizzato in tempo reale nel cloud (Firebase Firestore)
+    </footer>
+  </div>
+
+  <!-- MODAL: NUOVO / MODIFICA EVENTO -->
+  <div id="eventModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto border border-slate-700 shadow-2xl">
+      <div class="p-5 sm:p-6 border-b border-slate-800 flex items-center justify-between">
+        <h3 id="eventModalTitle" class="text-lg sm:text-xl font-bold text-white">Nuovo Evento</h3>
+        <button onclick="closeEventModal()" class="text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <form id="eventForm" class="p-5 sm:p-6 space-y-4">
+        <input type="hidden" id="eventId" />
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Titolo</label>
+          <input id="evTitle" type="text" required placeholder="Es. Concerto Coldplay, Esame, Viaggio..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Categoria</label>
+            <select id="evCategory" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400">
+              <option value="Concerto">Concerto</option>
+              <option value="Spettacolo">Spettacolo</option>
+              <option value="Partita">Partita</option>
+              <option value="Viaggio">Viaggio</option>
+              <option value="Scadenza">Scadenza</option>
+              <option value="Personale">Personale</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Priorità</label>
+            <select id="evPriority" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400">
+              <option value="alta">Alta</option>
+              <option value="media" selected>Media</option>
+              <option value="bassa">Bassa</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Data e ora</label>
+            <input id="evDate" type="datetime-local" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Luogo</label>
+            <input id="evLocation" type="text" placeholder="Es. Stadio San Siro, Milano" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Note</label>
+          <textarea id="evNotes" rows="2" placeholder="Dettagli extra, orario di ingresso, compagni..." class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400"></textarea>
+        </div>
+
+        <!-- TICKET SECTION -->
+        <div class="pt-3 border-t border-slate-800">
+          <label class="flex items-center gap-2.5 cursor-pointer select-none">
+            <input id="hasTicketToggle" type="checkbox" class="w-4 h-4 accent-purple-500 rounded" />
+            <span class="text-sm font-semibold text-purple-300">Allega biglietto digitale (Ticket Vault)</span>
+          </label>
+
+          <div id="ticketFields" class="hidden mt-3 space-y-3 bg-purple-950/20 border border-purple-500/25 rounded-2xl p-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-300 uppercase mb-1">Settore / Posto</label>
+                <input id="tktSeat" type="text" placeholder="Es. Tribuna A - Fila 4" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-300 uppercase mb-1">Codice Biglietto</label>
+                <input id="tktCode" type="text" placeholder="Es. CP-2027-8841" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-300 uppercase mb-1">Rivenditore / Piattaforma</label>
+              <input id="tktProvider" type="text" placeholder="Es. TicketOne, Vivaticket, DICE" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-300 uppercase mb-1">File Biglietto (Immagine o PDF, max 700 KB)</label>
+              <input id="tktFileInput" type="file" accept="image/*,.pdf" class="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-purple-600 file:text-white file:font-semibold hover:file:bg-purple-500" />
+              <div id="tktFilePreview" class="hidden mt-2 flex items-center justify-between bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-2 text-xs">
+                <span id="tktFileName" class="text-emerald-300 truncate max-w-[220px]"></span>
+                <button type="button" onclick="clearSelectedTicketFile()" class="text-rose-400 hover:text-rose-300 font-semibold">Rimuovi</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEventModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold">Annulla</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-white text-sm font-bold shadow-lg shadow-indigo-500/25">Salva Evento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DIGITAL PASS -->
+  <div id="passModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md bg-gradient-to-b from-slate-900 to-slate-950 rounded-3xl border border-indigo-500/40 shadow-2xl overflow-hidden">
+      <div class="p-5 bg-gradient-to-r from-indigo-600 via-purple-600 to-cyan-600 flex items-center justify-between">
+        <div>
+          <p class="text-[10px] uppercase tracking-widest text-white/80 font-bold">ChronoPulse Digital Pass</p>
+          <h3 id="passTitle" class="text-lg font-bold text-white leading-tight mt-0.5">--</h3>
+        </div>
+        <button onclick="closePassModal()" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Data</p>
+            <p id="passDate" class="text-white font-semibold mt-0.5">--</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Luogo</p>
+            <p id="passLocation" class="text-white font-semibold mt-0.5">--</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Posto / Settore</p>
+            <p id="passSeat" class="text-cyan-300 font-semibold mt-0.5">--</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Piattaforma</p>
+            <p id="passProvider" class="text-purple-300 font-semibold mt-0.5">--</p>
+          </div>
+        </div>
+
+        <div id="passFileContainer" class="hidden pt-2"></div>
+
+        <div class="ticket-perf pt-5">
+          <div class="barcode mb-2"></div>
+          <p id="passCode" class="text-center font-mono text-xs tracking-widest text-slate-300">--</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 right-5 z-[60] hidden px-4 py-3 rounded-xl text-sm font-semibold shadow-2xl border transition"></div>
+
+  <!-- FIREBASE & APP LOGIC -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    // --- FIREBASE CONFIGURATION (dal tuo screenshot) ---
     const firebaseConfig = {
       apiKey: "AIzaSyAj2Ue9_54kTndUDdlQVJrcyfjtGPo28SA",
       authDomain: "chronopulse-dfe90.firebaseapp.com",
@@ -25,25 +417,109 @@
     const appId = 'chronopulse-dfe90';
 
     let currentUser = null;
-    let unsubscribeEvents = null;
 
-    // --- CONFIGURATION & METADATA ---
     const CATEGORIES = {
-<!-- ... existing code ... -->
+      Concerto: { badge: 'bg-pink-500/20 text-pink-300 border-pink-500/30', dot: 'bg-pink-400' },
+      Spettacolo: { badge: 'bg-purple-500/20 text-purple-300 border-purple-500/30', dot: 'bg-purple-400' },
+      Partita: { badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30', dot: 'bg-emerald-400' },
+      Viaggio: { badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30', dot: 'bg-cyan-400' },
+      Scadenza: { badge: 'bg-amber-500/20 text-amber-300 border-amber-500/30', dot: 'bg-amber-400' },
+      Personale: { badge: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30', dot: 'bg-indigo-400' }
+    };
     const AUTO_TICKET_CATEGORIES = ['Concerto', 'Spettacolo', 'Partita'];
 
-    // --- STATE ---
-<!-- ... existing code ... -->
+    let events = [];
+    let currentTab = 'overview';
+    let activeCategory = 'Tutti';
+    let onlyTickets = false;
+    let searchQuery = '';
+    let calDate = new Date();
+    let selectedDateStr = new Date().toISOString().slice(0, 10);
+    let tempTicketFile = null;
+
+    function getSeedEvents() {
+      return [
+        {
+          id: 'evt-seed-1',
+          title: 'Capodanno Sinfonico alla Scala',
+          category: 'Concerto',
+          date: '2026-12-31T20:00',
+          location: 'Teatro alla Scala, Milano',
+          priority: 'alta',
+          notes: 'Ingresso consigliato 45 minuti prima.',
+          completed: false,
+          hasTicket: true,
+          ticket: { seat: 'Platea - Fila F Posto 12', code: 'SCALA-2026-991A', provider: 'Vivaticket', file: null }
+        },
+        {
+          id: 'evt-seed-2',
+          title: 'Big Match: Inter vs Juventus',
+          category: 'Partita',
+          date: '2027-02-14T20:45',
+          location: 'Stadio San Siro, Milano',
+          priority: 'alta',
+          notes: 'Portare documento d’identità.',
+          completed: false,
+          hasTicket: true,
+          ticket: { seat: 'Secondo Anello Blu - Fila 8', code: 'SANS-2027-4410', provider: 'TicketOne', file: null }
+        },
+        {
+          id: 'evt-seed-3',
+          title: 'Weekend a Tokyo',
+          category: 'Viaggio',
+          date: '2027-04-02T09:30',
+          location: 'Aeroporto Malpensa T1',
+          priority: 'alta',
+          notes: 'Check-in online 24h prima.',
+          completed: false,
+          hasTicket: false,
+          ticket: null
+        },
+        {
+          id: 'evt-seed-4',
+          title: 'Rinnovo Assicurazione Auto',
+          category: 'Scadenza',
+          date: '2027-05-18T12:00',
+          location: 'Online',
+          priority: 'media',
+          notes: 'Confrontare almeno 3 preventivi.',
+          completed: false,
+          hasTicket: false,
+          ticket: null
+        },
+        {
+          id: 'evt-seed-5',
+          title: 'Stand-up Comedy Night',
+          category: 'Spettacolo',
+          date: '2027-06-21T21:15',
+          location: 'Teatro Manzoni, Milano',
+          priority: 'bassa',
+          notes: 'Con amici dopo cena.',
+          completed: false,
+          hasTicket: true,
+          ticket: { seat: 'Galleria - Posto 22', code: 'MANZ-2027-772K', provider: 'DICE', file: null }
+        }
+      ];
+    }
+
+    function setCloudStatus(ok, text) {
+      const badge = document.getElementById('cloudStatusBadge');
+      badge.textContent = text;
+      badge.className = ok
+        ? 'text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+        : 'text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30';
+    }
+
     async function initCloudSync() {
       try {
         const cred = await signInAnonymously(auth);
         currentUser = cred.user;
         if (!currentUser) return;
+        setCloudStatus(true, 'Cloud Attivo');
 
         const eventsCol = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'events');
-        unsubscribeEvents = onSnapshot(eventsCol, async (snapshot) => {
-          if (snapshot.empty && events.length === 0) {
-            // Primo accesso: carica i 5 eventi dimostrativi nel cloud
+        onSnapshot(eventsCol, async (snapshot) => {
+          if (snapshot.empty) {
             const seeds = getSeedEvents();
             for (const ev of seeds) {
               await setDoc(doc(eventsCol, ev.id), ev);
@@ -54,41 +530,314 @@
           renderAll();
         }, (err) => {
           console.error('Errore Firestore onSnapshot:', err);
+          setCloudStatus(false, 'Errore DB');
           showToast('Errore di connessione al database cloud.', 'error');
         });
       } catch (err) {
         console.error('Errore autenticazione Firebase:', err);
-        showToast('Impossibile connettersi a Firebase. Controlla che Auth Anonimo sia attivo.', 'error');
+        setCloudStatus(false, 'Offline');
+        showToast('Attiva Auth Anonimo su Firebase per sincronizzare.', 'error');
       }
     }
 
     async function saveEventToCloud(ev) {
       if (!currentUser) {
-        showToast('Connessione al cloud in corso, riprova tra un attimo.', 'error');
+        showToast('Connessione al cloud in corso, riprova tra poco.', 'error');
         return;
       }
       try {
-        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'events', ev.id);
-        await setDoc(ref, ev);
+        await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'events', ev.id), ev);
       } catch (err) {
-        console.error('Errore salvataggio cloud:', err);
-        showToast('Errore salvataggio nel cloud (file forse troppo grande).', 'error');
+        console.error(err);
+        showToast('Errore salvataggio (file forse troppo grande).', 'error');
       }
     }
 
     async function deleteEventFromCloud(id) {
       if (!currentUser) return;
       try {
-        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'events', id);
-        await deleteDoc(ref);
+        await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'events', id));
       } catch (err) {
-        console.error('Errore eliminazione cloud:', err);
-        showToast('Errore durante l’eliminazione nel cloud.', 'error');
+        console.error(err);
+        showToast('Errore durante l’eliminazione.', 'error');
       }
     }
 
-    // --- UTILITIES ---
-<!-- ... existing code ... -->
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.className = `fixed bottom-5 right-5 z-[60] px-4 py-3 rounded-xl text-sm font-semibold shadow-2xl border ${
+        type === 'error'
+          ? 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+          : 'bg-slate-900/95 border-emerald-500/40 text-emerald-200'
+      }`;
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+    }
+
+    function escapeHTML(str = '') {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function formatDateIT(dateStr) {
+      if (!dateStr) return '--';
+      const d = new Date(dateStr);
+      return d.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' }) +
+        ' · ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function daysUntil(dateStr) {
+      const diff = new Date(dateStr) - new Date();
+      return Math.ceil(diff / (1000 * 60 * 60 * 24));
+    }
+
+    function getFilteredEvents() {
+      return [...events]
+        .sort((a, b) => new Date(a.date) - new Date(b.date))
+        .filter(ev => {
+          if (activeCategory !== 'Tutti' && ev.category !== activeCategory) return false;
+          if (onlyTickets && !ev.hasTicket) return false;
+          if (searchQuery) {
+            const q = searchQuery.toLowerCase();
+            return (ev.title || '').toLowerCase().includes(q) || (ev.location || '').toLowerCase().includes(q);
+          }
+          return true;
+        });
+    }
+
+    function buildEventCardHTML(ev) {
+      const cat = CATEGORIES[ev.category] || CATEGORIES.Personale;
+      const dLeft = daysUntil(ev.date);
+      const badgeDays = ev.completed
+        ? '<span class="text-[11px] font-semibold text-emerald-400">Completato</span>'
+        : dLeft < 0
+          ? '<span class="text-[11px] font-semibold text-slate-400">Passato</span>'
+          : dLeft === 0
+            ? '<span class="text-[11px] font-bold text-amber-300">OGGI</span>'
+            : `<span class="text-[11px] font-semibold text-cyan-300">Tra ${dLeft}g</span>`;
+
+      return `
+        <article class="glass-card rounded-2xl p-4 flex flex-col gap-3 ${ev.completed ? 'opacity-65' : ''}">
+          <div class="flex items-start justify-between gap-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${cat.badge}">
+              ${escapeHTML(ev.category)}
+            </span>
+            ${badgeDays}
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-white leading-snug ${ev.completed ? 'line-through text-slate-400' : ''}">${escapeHTML(ev.title)}</h3>
+            <p class="text-xs text-slate-400 mt-1">${formatDateIT(ev.date)}</p>
+            ${ev.location ? `<p class="text-xs text-slate-300 mt-1 truncate">📍 ${escapeHTML(ev.location)}</p>` : ''}
+            ${ev.notes ? `<p class="text-xs text-slate-400 mt-1.5 line-clamp-2">${escapeHTML(ev.notes)}</p>` : ''}
+          </div>
+          <div class="mt-auto pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              ${ev.hasTicket ? `<button onclick="openPassModal('${ev.id}')" class="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-purple-200 text-xs font-semibold">🎟 Pass</button>` : ''}
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="toggleComplete('${ev.id}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300" title="Segna completato">✓</button>
+              <button onclick="openEventModal('${ev.id}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200" title="Modifica">✎</button>
+              <button onclick="deleteEvent('${ev.id}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-xs text-rose-300" title="Elimina">🗑</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderStats() {
+      const now = new Date();
+      const upcoming = events.filter(e => !e.completed && new Date(e.date) >= now).sort((a,b) => new Date(a.date) - new Date(b.date));
+      const thisMonth = events.filter(e => {
+        const d = new Date(e.date);
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      });
+      document.getElementById('statTotal').textContent = events.length;
+      document.getElementById('statNext').textContent = upcoming.length ? `${Math.max(0, daysUntil(upcoming[0].date))}g` : '--';
+      document.getElementById('statTickets').textContent = events.filter(e => e.hasTicket).length;
+      document.getElementById('statMonth').textContent = thisMonth.length;
+    }
+
+    function renderHeroCountdown() {
+      const now = new Date();
+      const next = events.filter(e => !e.completed && new Date(e.date) >= now).sort((a,b) => new Date(a.date) - new Date(b.date))[0];
+      if (!next) {
+        document.getElementById('heroTitle').textContent = 'Nessun evento imminente';
+        document.getElementById('heroMeta').textContent = 'Aggiungi un nuovo promemoria per avviare il countdown!';
+        ['cdDays','cdHours','cdMins','cdSecs'].forEach(id => document.getElementById(id).textContent = '00');
+        return;
+      }
+      document.getElementById('heroTitle').textContent = next.title;
+      document.getElementById('heroMeta').textContent = `${formatDateIT(next.date)}${next.location ? ' · ' + next.location : ''}`;
+      const diff = Math.max(0, new Date(next.date) - now);
+      document.getElementById('cdDays').textContent = String(Math.floor(diff / 86400000)).padStart(2, '0');
+      document.getElementById('cdHours').textContent = String(Math.floor((diff / 3600000) % 24)).padStart(2, '0');
+      document.getElementById('cdMins').textContent = String(Math.floor((diff / 60000) % 60)).padStart(2, '0');
+      document.getElementById('cdSecs').textContent = String(Math.floor((diff / 1000) % 60)).padStart(2, '0');
+    }
+
+    function renderCategoryChips() {
+      const container = document.getElementById('categoryFilters');
+      const cats = ['Tutti', ...Object.keys(CATEGORIES)];
+      container.innerHTML = cats.map(c => `
+        <button onclick="setCategory('${c}')" class="cat-chip px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-700 bg-slate-900/70 text-slate-300 transition ${activeCategory === c ? 'active' : ''}">
+          ${c}
+        </button>
+      `).join('');
+    }
+
+    function renderEventsGrid() {
+      const grid = document.getElementById('eventsGrid');
+      const list = getFilteredEvents();
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full glass rounded-2xl p-10 text-center text-slate-400 text-sm">Nessun evento trovato con i filtri selezionati.</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(buildEventCardHTML).join('');
+    }
+
+    function renderCalendar() {
+      const year = calDate.getFullYear();
+      const month = calDate.getMonth();
+      document.getElementById('calendarMonthLabel').textContent = calDate.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+      const firstDay = new Date(year, month, 1);
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      let html = '';
+      for (let i = 0; i < startOffset; i++) {
+        html += `<div class="min-h-[68px] sm:min-h-[82px] rounded-xl bg-slate-950/30 border border-slate-900"></div>`;
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ds = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+        const dayEvs = events.filter(e => (e.date || '').slice(0, 10) === ds);
+        const dots = dayEvs.slice(0, 4).map(e => `<span class="w-1.5 h-1.5 rounded-full ${(CATEGORIES[e.category]||CATEGORIES.Personale).dot}"></span>`).join('');
+        html += `
+          <button onclick="selectCalendarDay('${ds}')" class="cal-day min-h-[68px] sm:min-h-[82px] rounded-xl p-1.5 sm:p-2 bg-slate-900/60 border border-slate-800 hover:border-slate-600 flex flex-col justify-between text-left transition ${ds === selectedDateStr ? 'selected' : ''} ${ds === todayStr ? 'today' : ''}">
+            <span class="text-xs font-bold ${ds === todayStr ? 'text-indigo-300' : 'text-slate-300'}">${d}</span>
+            <div class="flex flex-wrap gap-1">${dots}</div>
+          </button>
+        `;
+      }
+      document.getElementById('calendarGrid').innerHTML = html;
+
+      const selObj = new Date(selectedDateStr + 'T12:00');
+      document.getElementById('selectedDayLabel').textContent = selObj.toLocaleDateString('it-IT', { weekday: 'short', day: '2-digit', month: 'long', year: 'numeric' });
+      const dayEvents = events.filter(e => (e.date || '').slice(0, 10) === selectedDateStr);
+      const dayBox = document.getElementById('calendarDayEvents');
+      dayBox.innerHTML = dayEvsHTML(dayEvents);
+    }
+
+    function dayEvsHTML(list) {
+      if (!list.length) return `<p class="text-xs text-slate-400 text-center py-8">Nessun evento in questa data.</p>`;
+      return list.map(buildEventCardHTML).join('');
+    }
+
+    function renderTimeline() {
+      const container = document.getElementById('view-timeline');
+      const sorted = [...events].sort((a,b) => new Date(a.date) - new Date(b.date));
+      if (!sorted.length) {
+        container.innerHTML = `<div class="glass rounded-2xl p-10 text-center text-slate-400 text-sm">Nessun evento in timeline.</div>`;
+        return;
+      }
+      const groups = {};
+      sorted.forEach(ev => {
+        const key = new Date(ev.date).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(ev);
+      });
+      container.innerHTML = Object.entries(groups).map(([month, list]) => `
+        <div class="space-y-3">
+          <h3 class="text-base sm:text-lg font-bold text-cyan-300 capitalize flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>${month}
+          </h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pl-4 border-l border-slate-800">
+            ${list.map(buildEventCardHTML).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderVault() {
+      const grid = document.getElementById('vaultGrid');
+      const tickets = events.filter(e => e.hasTicket).sort((a,b) => new Date(a.date) - new Date(b.date));
+      if (!tickets.length) {
+        grid.innerHTML = `<div class="col-span-full glass rounded-2xl p-10 text-center text-slate-400 text-sm">Nessun biglietto salvato nel Ticket Vault.</div>`;
+        return;
+      }
+      grid.innerHTML = tickets.map(ev => `
+        <div class="glass-card rounded-2xl overflow-hidden border border-purple-500/30 flex flex-col">
+          <div class="p-4 bg-gradient-to-r from-indigo-600/40 to-purple-600/40 border-b border-slate-800">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-purple-200">${escapeHTML(ev.category)}</span>
+            <h3 class="text-base font-bold text-white mt-0.5">${escapeHTML(ev.title)}</h3>
+            <p class="text-xs text-slate-300 mt-1">${formatDateIT(ev.date)}</p>
+          </div>
+          <div class="p-4 space-y-2 flex-1 flex flex-col">
+            <p class="text-xs text-slate-300"><strong class="text-slate-400">Posto:</strong> ${escapeHTML(ev.ticket?.seat || 'Non specificato')}</p>
+            <p class="text-xs text-slate-300"><strong class="text-slate-400">Codice:</strong> <span class="font-mono text-cyan-300">${escapeHTML(ev.ticket?.code || '--')}</span></p>
+            <div class="mt-auto pt-3 flex items-center justify-between gap-2">
+              <button onclick="openPassModal('${ev.id}')" class="flex-1 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold">Apri Digital Pass</button>
+              <button onclick="openEventModal('${ev.id}')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">✎</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderAll() {
+      renderStats();
+      renderHeroCountdown();
+      renderCategoryChips();
+      renderEventsGrid();
+      renderCalendar();
+      renderTimeline();
+      renderVault();
+    }
+
+    // Tabs
+    function setTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      ['overview','calendar','timeline','vault'].forEach(v => {
+        document.getElementById('view-' + v).classList.toggle('hidden-view', v !== tab);
+      });
+    }
+    document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+    function setCategory(cat) { activeCategory = cat; renderCategoryChips(); renderEventsGrid(); }
+    function toggleOnlyTickets() {
+      onlyTickets = !onlyTickets;
+      const btn = document.getElementById('onlyTicketsBtn');
+      btn.className = onlyTickets
+        ? 'px-3 py-1.5 rounded-full text-xs font-semibold border border-purple-400 bg-purple-500/25 text-purple-200 transition'
+        : 'px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-700 bg-slate-900/70 text-slate-300 hover:border-purple-400 transition';
+      renderEventsGrid();
+    }
+    document.getElementById('searchInput').addEventListener('input', (e) => { searchQuery = e.target.value; renderEventsGrid(); });
+
+    function changeCalendarMonth(delta) { calDate.setMonth(calDate.getMonth() + delta); renderCalendar(); }
+    function goToCalendarToday() { calDate = new Date(); selectedDateStr = new Date().toISOString().slice(0, 10); renderCalendar(); }
+    function selectCalendarDay(ds) { selectedDateStr = ds; renderCalendar(); }
+    function openModalForSelectedDate() { openEventModal(null, selectedDateStr + 'T18:00'); }
+
+    // Event Modal
+    const eventModal = document.getElementById('eventModal');
+    const eventForm = document.getElementById('eventForm');
+    const evCategory = document.getElementById('evCategory');
+    const hasTicketToggle = document.getElementById('hasTicketToggle');
+    const ticketFields = document.getElementById('ticketFields');
+    const tktFileInput = document.getElementById('tktFileInput');
+
+    hasTicketToggle.addEventListener('change', () => {
+      ticketFields.classList.toggle('hidden', !hasTicketToggle.checked);
+    });
+    evCategory.addEventListener('change', () => {
+      if (AUTO_TICKET_CATEGORIES.includes(evCategory.value)) {
+        hasTicketToggle.checked = true;
+        ticketFields.classList.remove('hidden');
+      }
+    });
+
     tktFileInput.addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -98,12 +847,66 @@
         return;
       }
       const reader = new FileReader();
-<!-- ... existing code ... -->
+      reader.onload = () => {
+        tempTicketFile = { name: file.name, type: file.type, dataUrl: reader.result };
+        document.getElementById('tktFileName').textContent = file.name;
+        document.getElementById('tktFilePreview').classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function clearSelectedTicketFile() {
+      tempTicketFile = null;
+      tktFileInput.value = '';
+      document.getElementById('tktFilePreview').classList.add('hidden');
+    }
+
+    function openEventModal(id = null, presetDate = '') {
+      eventForm.reset();
+      clearSelectedTicketFile();
+      document.getElementById('eventId').value = '';
+      if (id) {
+        const ev = events.find(e => e.id === id);
+        if (!ev) return;
+        document.getElementById('eventModalTitle').textContent = 'Modifica Evento';
+        document.getElementById('eventId').value = ev.id;
+        document.getElementById('evTitle').value = ev.title || '';
+        document.getElementById('evCategory').value = ev.category || 'Personale';
+        document.getElementById('evDate').value = ev.date || '';
+        document.getElementById('evLocation').value = ev.location || '';
+        document.getElementById('evPriority').value = ev.priority || 'media';
+        document.getElementById('evNotes').value = ev.notes || '';
+        hasTicketToggle.checked = !!ev.hasTicket;
+        ticketFields.classList.toggle('hidden', !ev.hasTicket);
+        if (ev.ticket) {
+          document.getElementById('tktSeat').value = ev.ticket.seat || '';
+          document.getElementById('tktCode').value = ev.ticket.code || '';
+          document.getElementById('tktProvider').value = ev.ticket.provider || '';
+          if (ev.ticket.file) {
+            tempTicketFile = ev.ticket.file;
+            document.getElementById('tktFileName').textContent = ev.ticket.file.name;
+            document.getElementById('tktFilePreview').classList.remove('hidden');
+          }
+        }
+      } else {
+        document.getElementById('eventModalTitle').textContent = 'Nuovo Evento';
+        document.getElementById('evDate').value = presetDate || new Date(Date.now() + 86400000).toISOString().slice(0, 16);
+        hasTicketToggle.checked = AUTO_TICKET_CATEGORIES.includes(evCategory.value);
+        ticketFields.classList.toggle('hidden', !hasTicketToggle.checked);
+      }
+      eventModal.classList.remove('hidden');
+      eventModal.classList.add('flex');
+    }
+
+    function closeEventModal() {
+      eventModal.classList.add('hidden');
+      eventModal.classList.remove('flex');
+    }
+
     eventForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('eventId').value;
       const hasTicket = hasTicketToggle.checked;
-
       const payload = {
         id: id || 'evt-' + Date.now(),
         title: document.getElementById('evTitle').value.trim(),
@@ -121,27 +924,20 @@
           file: tempTicketFile
         } : null
       };
-
       if (id) {
-        const idx = events.findIndex(ev => ev.id === id);
-        if (idx !== -1) payload.completed = events[idx].completed;
-        await saveEventToCloud(payload);
-        showToast('Evento aggiornato nel cloud!');
-      } else {
-        await saveEventToCloud(payload);
-        showToast('Nuovo evento salvato nel cloud!');
+        const existing = events.find(ev => ev.id === id);
+        if (existing) payload.completed = existing.completed;
       }
-
+      await saveEventToCloud(payload);
+      showToast(id ? 'Evento aggiornato nel cloud!' : 'Nuovo evento salvato nel cloud!');
       closeEventModal();
     });
 
-    // --- ACTIONS ---
     async function toggleComplete(id) {
       const ev = events.find(e => e.id === id);
       if (!ev) return;
-      const updated = { ...ev, completed: !ev.completed };
-      await saveEventToCloud(updated);
-      showToast(updated.completed ? 'Evento completato!' : 'Evento ripristinato.');
+      await saveEventToCloud({ ...ev, completed: !ev.completed });
+      showToast(!ev.completed ? 'Evento completato!' : 'Evento ripristinato.');
     }
 
     async function deleteEvent(id) {
@@ -149,9 +945,48 @@
       showToast('Evento eliminato.');
     }
 
-    // --- MODAL: DIGITAL PASS ---
-<!-- ... existing code ... -->
-    // Expose functions globally for inline onclick handlers inside ES module
+    // Pass Modal
+    const passModal = document.getElementById('passModal');
+    function openPassModal(id) {
+      const ev = events.find(e => e.id === id);
+      if (!ev) return;
+      document.getElementById('passTitle').textContent = ev.title;
+      document.getElementById('passDate').textContent = formatDateIT(ev.date);
+      document.getElementById('passLocation').textContent = ev.location || '--';
+      document.getElementById('passSeat').textContent = ev.ticket?.seat || '--';
+      document.getElementById('passProvider').textContent = ev.ticket?.provider || '--';
+      document.getElementById('passCode').textContent = ev.ticket?.code || 'CHRONO-PASS';
+      const box = document.getElementById('passFileContainer');
+      if (ev.ticket?.file?.dataUrl) {
+        if ((ev.ticket.file.type || '').startsWith('image/')) {
+          box.innerHTML = `<img src="${ev.ticket.file.dataUrl}" alt="Biglietto" class="w-full max-h-48 object-contain rounded-xl border border-slate-700 bg-slate-950" />`;
+        } else {
+          box.innerHTML = `<a href="${ev.ticket.file.dataUrl}" download="${escapeHTML(ev.ticket.file.name)}" class="block text-center py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold border border-slate-700">Scarica PDF: ${escapeHTML(ev.ticket.file.name)}</a>`;
+        }
+        box.classList.remove('hidden');
+      } else {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+      }
+      passModal.classList.remove('hidden');
+      passModal.classList.add('flex');
+    }
+    function closePassModal() {
+      passModal.classList.add('hidden');
+      passModal.classList.remove('flex');
+    }
+
+    function exportEventsJSON() {
+      const blob = new Blob([JSON.stringify(events, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `chronopulse-backup-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON scaricato!');
+    }
+
     Object.assign(window, {
       openEventModal,
       closeEventModal,
@@ -169,7 +1004,7 @@
       deleteEvent
     });
 
-    // Boot
+    setInterval(renderHeroCountdown, 1000);
     setTab('overview');
     renderAll();
     initCloudSync();
