@@ -400,7 +400,8 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
 
     const firebaseConfig = {
       apiKey: "AIzaSyAj2Ue9_54kTndUDdlQVJrcyfjtGPo28SA",
@@ -517,15 +518,21 @@
         if (!currentUser) return;
         setCloudStatus(true, 'Cloud Attivo');
 
+        const userDocRef = doc(db, 'artifacts', appId, 'users', currentUser.uid);
         const eventsCol = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'events');
-        onSnapshot(eventsCol, async (snapshot) => {
-          if (snapshot.empty) {
-            const seeds = getSeedEvents();
-            for (const ev of seeds) {
-              await setDoc(doc(eventsCol, ev.id), ev);
-            }
-            return;
+
+        const userSnap = await getDoc(userDocRef);
+        const alreadyInitialized = userSnap.exists() && userSnap.data().initialized === true;
+
+        if (!alreadyInitialized) {
+          const seeds = getSeedEvents();
+          for (const ev of seeds) {
+            await setDoc(doc(eventsCol, ev.id), ev);
           }
+          await setDoc(userDocRef, { initialized: true }, { merge: true });
+        }
+
+        onSnapshot(eventsCol, (snapshot) => {
           events = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
           renderAll();
         }, (err) => {
